@@ -24,7 +24,7 @@ O plano gratuito do PythonAnywhere oferece uma aplicação web Flask e armazenam
 ## Verificação após a implantação
 
 - A página `/healthz` retorna `{"status":"ok"}`.
-- Sem autenticação, as páginas redirecionam para `/login` quando `APP_PASSWORD` está definida.
+- Sem autenticação, as páginas privadas redirecionam para `/login`; sem configuração válida, retornam 503. Verifique que a senha tenha pelo menos 12 caracteres e a chave seja aleatória e tenha pelo menos 32.
 - O formulário de login aceita apenas o usuário e senha configurados nas variáveis do serviço.
 - Uma nota fictícia continua no histórico depois de atualizar a página e reiniciar a aplicação.
 - Os filtros de turma e aluno mostram apenas o recorte escolhido.
