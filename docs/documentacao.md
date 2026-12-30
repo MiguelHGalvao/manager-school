@@ -52,7 +52,7 @@ O sistema não possui perfis distintos de usuário, trilha de auditoria, sincron
 - **RNF01 — Usabilidade:** formulários e tabelas devem apresentar rótulos claros e mensagens de retorno.
 - **RNF02 — Compatibilidade:** a aplicação deve funcionar em navegadores modernos e se adaptar a celular e computador.
 - **RNF03 — Persistência:** o SQLite deve guardar os registros entre reinicializações no ambiente local; em nuvem, precisa de um caminho persistente.
-- **RNF04 — Segurança básica:** formulários POST validam token CSRF; a aplicação pode exigir login quando `APP_PASSWORD` estiver configurada.
+- **RNF04 — Segurança básica:** formulários POST validam token CSRF; o ambiente privado exige login e bloqueia acesso se as credenciais estiverem ausentes ou inválidas.
 - **RNF05 — Privacidade:** o repositório não deve conter banco com dados pessoais ou notas reais.
 
 ## 6. Tecnologias
@@ -129,7 +129,7 @@ python -m pip install -r requirements.txt
 python app.py
 ```
 
-Abra `http://127.0.0.1:5000`. Para configurar login local, copie `.env.example` para `.env` e substitua as credenciais de exemplo. O arquivo `.env` não deve ser enviado ao GitHub.
+Abra `http://127.0.0.1:5000`. Antes de executar localmente, copie `.env.example` para `.env` e configure o usuário, senha exclusiva (12–256 caracteres) e chave aleatória (mínimo 32 caracteres). O arquivo `.env` não deve ser enviado ao GitHub.
 
 ## 13. Implantação
 

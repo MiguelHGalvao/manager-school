@@ -1,7 +1,8 @@
 """Interface web simples para consultar e registrar notas escolares."""
-import hmac
 import os
 import secrets
+import time
+from datetime import timedelta
 from io import BytesIO
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from openpyxl import load_workbook
 from openpyxl.chart import BarChart, Reference
 from openpyxl.styles import Font, PatternFill
 from matplotlib.backends.backend_pdf import PdfPages
+from security import (SESSION_SECONDS, configuracao_valida, destino_local, igual, marcador, sessao_valida, texto_planilha)
 
 
 def carregar_arquivo_env():
@@ -52,79 +54,95 @@ from database import (
 )
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+USUARIO_APP = os.environ.get("APP_USERNAME", "")
+SENHA_APP = os.environ.get("APP_PASSWORD", "")
+CHAVE_APP = os.environ.get("SECRET_KEY", "")
+# Só a chave válida e persistente habilita o ambiente; a chave transitória serve
+# apenas para iniciar o Flask com segurança quando a configuração está incompleta.
+app.secret_key = CHAVE_APP if configuracao_valida(USUARIO_APP, SENHA_APP, CHAVE_APP) else secrets.token_hex(32)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "0") == "1",
+    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") == "1",
+    PERMANENT_SESSION_LIFETIME=timedelta(seconds=SESSION_SECONDS),
 )
-USUARIO_APP = os.environ.get("APP_USERNAME", "admin")
-SENHA_APP = os.environ.get("APP_PASSWORD", "")
+
+
+def acesso_configurado():
+    return configuracao_valida(USUARIO_APP, SENHA_APP, CHAVE_APP)
+
+
+def autenticado():
+    return sessao_valida(session, USUARIO_APP, SENHA_APP, CHAVE_APP)
 
 
 @app.context_processor
 def fornecer_dados_de_seguranca():
-    """Disponibiliza o token dos formulários e o estado do acesso às páginas."""
     token = session.get("_csrf_token")
     if token is None:
         token = secrets.token_urlsafe(32)
         session["_csrf_token"] = token
-    return {
-        "csrf_token": token,
-        "login_ativo": bool(SENHA_APP),
-        "usuario_autenticado": bool(session.get("autenticado")),
-    }
+    return {"csrf_token": token, "login_ativo": True,
+            "usuario_autenticado": autenticado()}
 
 
 @app.before_request
 def proteger_paginas_e_formularios():
-    """Exige login quando há senha configurada e valida envios de formulários."""
-    if request.endpoint not in {"login", "static", "healthz"} and SENHA_APP:
-        if not session.get("autenticado"):
-            return redirect(url_for("login", proximo=request.full_path))
+    """Falha fechada mesmo sem configuração; protege detalhes, relatórios e POST."""
+    if request.endpoint in {"static", "healthz"}:
+        return
+    if not acesso_configurado():
+        abort(503, description="Ambiente indisponível. Contate o administrador.")
+
+    if request.endpoint != "login" and not autenticado():
+        session.clear()
+        return redirect(url_for("login", proximo=request.full_path))
 
     if request.method == "POST":
         token_sessao = session.get("_csrf_token", "")
         token_formulario = request.form.get("csrf_token", "")
-        if not token_sessao or not hmac.compare_digest(token_sessao, token_formulario):
+        if not isinstance(token_sessao, str) or not token_sessao or not igual(token_sessao, token_formulario):
             abort(400, description="O formulário expirou. Atualize a página e tente novamente.")
+
+
+@app.after_request
+def cabecalhos_de_seguranca(resposta):
+    if request.endpoint != "static":
+        resposta.headers["Cache-Control"] = "no-store"
+    resposta.headers["X-Content-Type-Options"] = "nosniff"
+    resposta.headers["X-Frame-Options"] = "DENY"
+    resposta.headers["Referrer-Policy"] = "no-referrer"
+    return resposta
 
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
-    """Autentica o acesso público quando APP_PASSWORD está configurada."""
-    if not SENHA_APP:
-        return redirect(url_for("inicio"))
-    if session.get("autenticado"):
+    if autenticado():
         return redirect(url_for("inicio"))
 
     if request.method == "POST":
         usuario = request.form.get("usuario", "")
         senha = request.form.get("senha", "")
-        usuario_valido = hmac.compare_digest(usuario, USUARIO_APP)
-        senha_valida = hmac.compare_digest(senha, SENHA_APP)
-        if usuario_valido and senha_valida:
+        if igual(usuario, USUARIO_APP) and igual(senha, SENHA_APP):
             session.clear()
-            session["autenticado"] = True
-            destino = request.form.get("proximo", "")
-            if not destino.startswith("/") or destino.startswith("//"):
-                destino = url_for("inicio")
-            return redirect(destino)
+            session.permanent = True
+            session["auth_tag"] = marcador(USUARIO_APP, SENHA_APP, CHAVE_APP)
+            session["auth_started"] = time.time()
+            return redirect(destino_local(request.form.get("proximo", ""), url_for("inicio")))
         flash("Usuário ou senha incorretos.", "erro")
-
     return render_template("login.html", proximo=request.args.get("proximo", ""))
 
 
 @app.post("/logout")
 def logout():
-    """Encerra a sessão autenticada."""
     session.clear()
     return redirect(url_for("login"))
 
 
 @app.get("/healthz")
 def healthz():
-    """Endpoint simples usado pela hospedagem para verificar a aplicação."""
+    if not acesso_configurado():
+        return {"status": "indisponivel"}, 503
     return {"status": "ok"}
 
 
@@ -240,6 +258,11 @@ def gerar_excel(dados, titulo):
         folha.add_chart(grafico, "G2")
 
     for planilha in livro.worksheets:
+        # As planilhas contêm dados, não fórmulas fornecidas por usuários.
+        for linha in planilha.iter_rows():
+            for celula in linha:
+                if celula.data_type == "f":
+                    celula.data_type = "s"
         planilha.freeze_panes = "A2"
         planilha.auto_filter.ref = planilha.dimensions
         for celula in planilha[1]:
@@ -485,7 +508,7 @@ def baixar_csv():
     dados = filtrar_relatorio(
         request.args.get("turma_id", ""), request.args.get("aluno_id", "")
     )
-    conteudo = dados.to_csv(index=False).encode("utf-8-sig")
+    conteudo = dados.apply(lambda coluna: coluna.map(texto_planilha)).to_csv(index=False).encode("utf-8-sig")
     return Response(
         conteudo,
         mimetype="text/csv; charset=utf-8",
@@ -521,8 +544,9 @@ def baixar_pdf():
     )
 
 
-criar_banco()
+if acesso_configurado():
+    criar_banco()
 
 
 if __name__ == "__main__":
-    app.run(debug=os.environ.get("FLASK_DEBUG", "1") == "1")
+    app.run(host="127.0.0.1", debug=False)

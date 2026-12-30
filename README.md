@@ -36,7 +36,7 @@ O objetivo é revisar conceitos do curso, praticar novas tecnologias e aprender 
 - Visualizar gráficos de médias por disciplina e bimestre.
 - Exportar relatórios em Excel, PDF ou CSV.
 - Usar tema claro ou escuro em uma interface adaptável a computadores e celulares.
-- Ativar login compartilhado no modo local.
+- Exigir login compartilhado no modo privado.
 - Consultar a demonstração pública, que não exige login e não permite alterações.
 
 ## Tecnologias
@@ -99,13 +99,13 @@ python app.py
 
 Acesse [http://127.0.0.1:5000](http://127.0.0.1:5000).
 
-O banco SQLite é criado automaticamente na primeira execução. Para ativar o login local, copie `.env.example` para `.env` e troque os valores de exemplo por uma chave secreta e uma senha fortes. Sem `APP_PASSWORD`, o login local fica desativado. O arquivo `.env` é ignorado pelo Git e não deve ser enviado ao GitHub.
+Antes de iniciar, copie `.env.example` para `.env` e configure um usuário, uma senha exclusiva de 12 a 256 caracteres e uma chave secreta aleatória com pelo menos 32 caracteres. Sem configuração válida, o acesso e a criação do banco são bloqueados. Use HTTPS e cookies seguros na hospedagem; `COOKIE_SECURE=0` é somente para desenvolvimento local. O arquivo `.env` é ignorado pelo Git e não deve ser enviado ao GitHub.
 
 ## Banco de dados e privacidade
 
 O SQLite relaciona turmas, alunos, disciplinas, professores, ofertas de disciplinas, avaliações e notas. Cada nota está associada a um aluno e a uma avaliação.
 
-O banco local pode conter dados pessoais e não deve ser publicado. A demonstração online usa apenas dados fictícios. O login local atual usa uma credencial compartilhada e não oferece contas ou permissões individuais.
+O banco local pode conter dados pessoais e não deve ser publicado. A demonstração online usa apenas dados fictícios. O login privado usa uma credencial compartilhada e não oferece contas ou permissões individuais. Sessões expiram em até 30 minutos; respostas privadas não devem ser armazenadas em cache. As exportações mitigam a interpretação de textos como fórmulas. Ainda é um protótipo: utilize somente dados fictícios. A branch pública `portfolio-demo` permanece separada e não está abrangida por esta revisão.
 
 ## Documentação
 
@@ -122,7 +122,15 @@ O banco local pode conter dados pessoais e não deve ser publicado. A demonstra�
 
 Durante o desenvolvimento, pratiquei aplicações web com Flask, operações em banco relacional, filtros, geração de relatórios e configuração de uma demonstração hospedada.
 
-Como próximos passos, quero adicionar testes automatizados, estudar contas individuais de usuários e avaliar uma migração para PostgreSQL se o projeto precisar de armazenamento persistente.
+Como próximos passos, quero evoluir para uma versão 2.0 com autenticação individual, permissões por perfil, dados sintéticos para demonstração, testes e uma auditoria de segurança mais abrangente.
+
+## Testes locais
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+Os testes usam SQLite temporário com dados fictícios e não acessam a implantação atual.
 
 ## Limitações conhecidas
 
